@@ -1,0 +1,5 @@
+v1.1.1
+
+### Changed
+
+- The start page `Home.md` is the first of: a `home.md` in the pages folder (any letter case); a `readme.md` there (any letter case); the first page of the folder; with no page at all the repository's root `readme.md`; otherwise a generated page. The chosen file is renamed to `Home.md` and the links to it are rewritten; every other file is published as it is (a `README.md` next to a `Home.md` stays a page). The reverse update maps `Home.md` back by the same rule
