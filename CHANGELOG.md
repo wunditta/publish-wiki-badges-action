@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions: [Semantic Vers
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-01
+
 ### Added
 
 - Reverse update (optional, input `reverse: true`, template `copy/workflows/wiki_reverse.yml` on the `gollum` event): the pages edited online are copied back into the pages folder, badges turned back into their tokens exactly as written (`[a/b]`, `[(a/b){}]`, `[**name**](name.md)`), lines the edit did not touch keep the repository's wording, `Home.md` goes back to the file it was made from; committed as `github-actions[bot]` with the action's trailer; the wiki gets an empty commit with the trailer, so the next publish passes the edit guard. A run after the action's own publish does nothing. Result `updated` / `unchanged`

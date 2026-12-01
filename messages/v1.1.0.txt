@@ -1,0 +1,12 @@
+v1.1.0
+
+### Added
+
+- Reverse update (optional, input `reverse: true`, template `copy/workflows/wiki_reverse.yml` on the `gollum` event): the pages edited online are copied back into the pages folder, badges turned back into their tokens exactly as written (`[a/b]`, `[(a/b){}]`, `[**name**](name.md)`), lines the edit did not touch keep the repository's wording, `Home.md` goes back to the file it was made from; committed as `github-actions[bot]` with the action's trailer; the wiki gets an empty commit with the trailer, so the next publish passes the edit guard. A run after the action's own publish does nothing. Result `updated` / `unchanged`
+
+### Changed
+
+- Page-link badges keep the label's emphasis: `[*name*](name.md)` italic, `[**name**](name.md)` bold, `[***name***](name.md)` bold italic (`_` spellings too), rendered in the badge text; the code form `` [`name`](name.md) `` renders the label in a monospace font
+- Every badge carries the token as written in its `alt` attribute (`**core**`, `` `name` ``, `(str/num){}`), so the reverse update restores every token exactly
+- When the repository's root `README.md` becomes `Home.md`, links from the pages to `../README.md` are rewritten to `Home` as well
+- The wiki's start page (`Home.md`) is taken from the first of: `Home.md` in the pages folder; `README.md` in the pages folder (renamed, links to it rewritten; a `README.md` next to an existing `Home.md` is not published, the log says so); the repository's root `README.md` (links into the pages folder rewritten to wiki links); otherwise a generated page "Welcome to the <repository> wiki!"
