@@ -10,7 +10,7 @@ Repository: https://github.com/wunditta/publish-wiki-badges-action
 
 1. Clones the wiki repository (`<owner>/<repo>.wiki.git`).
 2. Checks that the wiki's last commit was made by this action. If someone edited a page online since the last publish, the run fails and tells you who and when, so the edit can be copied into your pages first (`check-edits`, `force`), by hand or by the reverse update (`reverse`).
-3. Replaces the wiki content with the files of your pages folder (`path`), subfolders included. The start page `Home.md` is the first of: a `Home.md` in the pages folder (a `README.md` next to it is not published); a `README.md` in the pages folder (renamed, links to it inside the pages rewritten); the repository's root `README.md` (its links into the pages folder rewritten to wiki links, and links from the pages to `../README.md` rewritten to `Home`); otherwise a generated "Welcome to the wiki!" page.
+3. Replaces the wiki content with the files of your pages folder (`path`), subfolders included. The start page `Home.md` is the first of: a `home.md` in the pages folder (any letter case); a `readme.md` there (any letter case); the first page of the folder; with no page at all the repository's root `readme.md` (its links into the pages folder rewritten to wiki links, and links from the pages to `../README.md` rewritten to `Home`); otherwise a generated "Welcome to the wiki!" page. The chosen file is renamed to `Home.md` and the links to it inside the pages are rewritten; every other file is published as it is.
 4. Optionally converts the badge tokens of the pages (`badges`: the folder with `badges.json` and the icons), writing the badge images as SVG files into a folder of the wiki.
 5. Commits and pushes. Nothing is pushed when the wiki is already up to date.
 
@@ -18,7 +18,7 @@ Repository: https://github.com/wunditta/publish-wiki-badges-action
 
 1. **Enable the wiki** of your repository: Settings › General › Features › Wikis. Create any first page on GitHub (the wiki repository does not exist until a page was created once).
 2. **Decide who may edit online.** Under the same setting, "Restrict editing to collaborators only" keeps strangers out; the action's edit guard still protects your own quick online fixes from being overwritten.
-3. **Create the pages folder** in your repository, by default `wiki/`. The page names are the file names (`Home.md` is the start page — a `README.md` is published under that name, so the folder reads well on GitHub too; without either, the repository's own `README.md` is used; `Getting-Started.md` becomes "Getting Started"). Any subfolder is published too, for images for example.
+3. **Create the pages folder** in your repository, by default `wiki/`. The page names are the file names (`Home.md` is the start page — without one a `README.md` is published under that name, so the folder reads well on GitHub too, else the first page; with no page at all the repository's own `README.md` is used; `Getting-Started.md` becomes "Getting Started"). Any subfolder is published too, for images for example.
 4. **Add the workflow** file `.github/workflows/wiki_badges.yml` (a copy is in this repository under `copy/workflows/`):
 
    ```yaml

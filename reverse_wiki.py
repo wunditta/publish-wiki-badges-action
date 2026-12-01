@@ -122,13 +122,35 @@ def event_pages():
         return None
 
 
+
+
+def home_source(src, workspace):
+    """The file that becomes the wiki's start page Home.md, and its kind: a home.md of the pages folder (any letter case,
+    "home"); else a readme.md there ("page"); else the first page of the folder ("page"); with no page at all the
+    repository's root readme.md ("root"); (None, None) when there is nothing."""
+    pages = sorted((p for p in src.glob("*.md") if p.is_file()), key=lambda p: p.name.lower())
+    for p in pages:
+        if p.name.lower() == "home.md":
+            return p, "home"
+    for p in pages:
+        if p.name.lower() == "readme.md":
+            return p, "page"
+    if pages:
+        return pages[0], "page"
+    for p in sorted(workspace.glob("*.md"), key=lambda p: p.name.lower()):
+        if p.name.lower() == "readme.md":
+            return p, "root"
+    return None, None
+
+
+
 def home_target(src, workspace):
-    """where Home.md goes back to: pages/Home.md, else pages/README.md, else the repository's README.md"""
-    if (src / "Home.md").is_file() or not (src / "README.md").is_file() and not (workspace / "README.md").is_file():
+    """Where Home.md goes back to (the same rule as the publish, see home_source): (file, kind); a new Home.md with no
+    source yet goes to pages/Home.md."""
+    source, kind = home_source(src, workspace)
+    if source is None:
         return src / "Home.md", None
-    if (src / "README.md").is_file():
-        return src / "README.md", "readme"
-    return workspace / "README.md", "root"
+    return source, kind
 
 
 def main():
@@ -157,7 +179,11 @@ def main():
     rev = Reverser(badgedir, gap, gapcode)
     norm = normalized(src, env("INPUT_BADGES"), rev, work)
     home_file, home_kind = home_target(src, workspace)
-    back = {"readme": "README.md", "root": "../README.md"}.get(home_kind)   # what links to Home were before the publish
+    back = None                                            # what links to Home were before the publish
+    if home_kind == "root":
+        back = "../" + home_file.name
+    elif home_kind in ("home", "page") and home_file.name != "Home.md":
+        back = home_file.name
     changed = []
     for page in sorted(clone.rglob("*.md")):
         rel = page.relative_to(clone)
@@ -174,10 +200,10 @@ def main():
                 text = re.sub(r"(\]\()([A-Za-z0-9_-]+)(?=[)#])",
                               lambda m: "%s%s/%s.md" % (m.group(1), folder, m.group(2)) if m.group(2) in names else m.group(0), text)
         else:
-            target = src / rel
+            target, kind = src / rel, None
         if target.is_file():
             original = target.read_text(encoding="utf-8")
-            key = target.relative_to(src).as_posix() if target != workspace / "README.md" else None
+            key = target.relative_to(src).as_posix() if kind != "root" else None
             if key in norm:
                 text = merge(original, norm[key], text)
             if original == text:

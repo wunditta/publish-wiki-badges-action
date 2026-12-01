@@ -51,12 +51,32 @@ def git(args, cwd, check=True, capture=False):
     return (r.stdout or "").strip() if capture else r.returncode
 
 
+
+
+def home_source(src, workspace):
+    """The file that becomes the wiki's start page Home.md, and its kind: a home.md of the pages folder (any letter case,
+    "home"); else a readme.md there ("page"); else the first page of the folder ("page"); with no page at all the
+    repository's root readme.md ("root"); (None, None) when there is nothing."""
+    pages = sorted((p for p in src.glob("*.md") if p.is_file()), key=lambda p: p.name.lower())
+    for p in pages:
+        if p.name.lower() == "home.md":
+            return p, "home"
+    for p in pages:
+        if p.name.lower() == "readme.md":
+            return p, "page"
+    if pages:
+        return pages[0], "page"
+    for p in sorted(workspace.glob("*.md"), key=lambda p: p.name.lower()):
+        if p.name.lower() == "readme.md":
+            return p, "root"
+    return None, None
+
+
+
 def main():
     src = pathlib.Path(env("INPUT_PATH", "wiki"))
     if not src.is_dir():
         fail("The pages folder \"%s\" does not exist" % src)
-    if not any(src.glob("*.md")):
-        fail("The pages folder \"%s\" holds no .md file" % src)
     token = env("INPUT_TOKEN")
     if not token:
         fail("No token: pass \"token: ${{ github.token }}\" (and give the job \"permissions: contents: write\")")
@@ -91,23 +111,22 @@ def main():
         shutil.rmtree(item) if item.is_dir() else item.unlink()
     shutil.copytree(src, clone, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
 
-    # the start page Home.md: Home.md of the pages folder > README.md of the pages folder > the repository's root README.md > generated
-    readme, home = clone / "README.md", clone / "Home.md"
-    if home.is_file():
-        if readme.is_file():
-            readme.unlink()
-            print("Note: Home.md exists - README.md of the pages folder is not published")
-    elif readme.is_file():
-        readme.rename(home)
-        for page in clone.rglob("*.md"):
-            text = page.read_text(encoding="utf-8")
-            new = re.sub(r"(\]\()(?:\./)?README(?:\.md)?(?=[)#])", r"\1Home", text)
-            if new != text:
-                page.write_text(new, encoding="utf-8")
-        print("README.md published as Home.md")
+    # the start page Home.md (see home_source); every other file is published as it is
+    home = clone / "Home.md"
+    source, kind = home_source(src, pathlib.Path(env("GITHUB_WORKSPACE") or "."))
+    if kind in ("home", "page"):
+        if source.name != "Home.md":                       # the file is renamed in the wiki, the links to it follow
+            (clone / source.name).rename(home)
+            stem = re.escape(source.stem)
+            for page in clone.rglob("*.md"):
+                text = page.read_text(encoding="utf-8")
+                new = re.sub(r"(\]\()(?:\./)?%s(?:\.md)?(?=[)#])" % stem, r"\1Home", text, flags=re.I)
+                if new != text:
+                    page.write_text(new, encoding="utf-8")
+            print("%s published as Home.md" % source.name)
     else:
-        root_readme = pathlib.Path(env("GITHUB_WORKSPACE") or ".") / "README.md"
-        if root_readme.is_file():
+        root_readme = source
+        if kind == "root":
             text = root_readme.read_text(encoding="utf-8")
             # links into the pages folder become wiki links: ](docs/core.md#x) -> ](core#x)
             folder = src.as_posix().strip("/")
@@ -120,10 +139,10 @@ def main():
                 n = re.sub(r"(\]\()\.\./README(?:\.md)?(?=[)#])", r"\1Home", t)
                 if n != t:
                     page.write_text(n, encoding="utf-8")
-            print("The repository's README.md published as Home.md")
+            print("The pages folder is empty: the repository's %s published as Home.md" % root_readme.name)
         else:
             home.write_text("# Welcome to the %s wiki!\n" % repo.split("/")[-1], encoding="utf-8")
-            print("No Home.md or README.md: a welcome page was generated as Home.md")
+            print("No page and no README.md: a welcome page was generated as Home.md")
 
     # badges
     if badges:
