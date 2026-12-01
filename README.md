@@ -4,11 +4,13 @@ A GitHub Action that publishes a folder of Markdown files from your repository t
 
 No dependencies: it runs Python 3 and git, both present on every GitHub runner.
 
+Repository: https://github.com/wunditta/publish-wiki-badges-action
+
 ## What it does
 
 1. Clones the wiki repository (`<owner>/<repo>.wiki.git`).
-2. Checks that the wiki's last commit was made by this action. If someone edited a page online since the last publish, the run fails and tells you who and when, so the edit can be copied into your pages first (`check-edits`, `force`).
-3. Replaces the wiki content with the files of your pages folder (`path`), subfolders included. A `README.md` becomes `Home.md`, the wiki's start page (unless a `Home.md` exists as well); links to it inside the pages are rewritten.
+2. Checks that the wiki's last commit was made by this action. If someone edited a page online since the last publish, the run fails and tells you who and when, so the edit can be copied into your pages first (`check-edits`, `force`), by hand or by the reverse update (`reverse`).
+3. Replaces the wiki content with the files of your pages folder (`path`), subfolders included. The start page `Home.md` is the first of: a `Home.md` in the pages folder (a `README.md` next to it is not published); a `README.md` in the pages folder (renamed, links to it inside the pages rewritten); the repository's root `README.md` (its links into the pages folder rewritten to wiki links, and links from the pages to `../README.md` rewritten to `Home`); otherwise a generated "Welcome to the wiki!" page.
 4. Optionally converts the badge tokens of the pages (`badges`: the folder with `badges.json` and the icons), writing the badge images as SVG files into a folder of the wiki.
 5. Commits and pushes. Nothing is pushed when the wiki is already up to date.
 
@@ -16,7 +18,7 @@ No dependencies: it runs Python 3 and git, both present on every GitHub runner.
 
 1. **Enable the wiki** of your repository: Settings › General › Features › Wikis. Create any first page on GitHub (the wiki repository does not exist until a page was created once).
 2. **Decide who may edit online.** Under the same setting, "Restrict editing to collaborators only" keeps strangers out; the action's edit guard still protects your own quick online fixes from being overwritten.
-3. **Create the pages folder** in your repository, by default `wiki/`. The page names are the file names (`Home.md` is the start page — a `README.md` is published under that name, so the folder reads well on GitHub too; `Getting-Started.md` becomes "Getting Started"). Any subfolder is published too, for images for example.
+3. **Create the pages folder** in your repository, by default `wiki/`. The page names are the file names (`Home.md` is the start page — a `README.md` is published under that name, so the folder reads well on GitHub too; without either, the repository's own `README.md` is used; `Getting-Started.md` becomes "Getting Started"). Any subfolder is published too, for images for example.
 4. **Add the workflow** file `.github/workflows/wiki_badges.yml` (a copy is in this repository under `copy/workflows/`):
 
    ```yaml
@@ -71,6 +73,7 @@ No dependencies: it runs Python 3 and git, both present on every GitHub runner.
 | `badges` | *(empty)* | Folder holding `badges.json` and the icon files, e.g. `.github/wiki_badges`. Empty: no conversion, the pages are published as they are. |
 | `commit-message` | `Publish wiki from <sha>` | Commit message in the wiki repository. |
 | `wiki-repository` | the current repository | `owner/repo` whose wiki receives the pages. |
+| `reverse` | `false` | Reverse update instead of a publish: pages edited online go back into the pages folder, see *Online edits back into the repository*. |
 
 ## Outputs and failures
 
@@ -78,6 +81,8 @@ No dependencies: it runs Python 3 and git, both present on every GitHub runner.
 |---|---|
 | `published` | `true` when a commit was pushed, `false` when the wiki was already up to date. Set on successful runs only. |
 | `result` | `published`, `unchanged`, or — when the step failed — `conflict` (the wiki was edited online, see step 7) or `error` (anything else, the log says what). |
+
+With `reverse: true`: `result` is `updated` (pages were committed into the repository), `unchanged` or `error`; `published` is not set.
 
 A failed step fails the job, and GitHub mails the person who triggered the run (profile Settings › Notifications › Actions). To react in the workflow itself, give the step an `id` and test the result in a later step:
 
@@ -91,6 +96,10 @@ A failed step fails the job, and GitHub mails the person who triggered the run (
         run: echo "::warning::The wiki was edited online - copy the change into wiki/ and push again."
 ```
 
+## Online edits back into the repository
+
+Without further ado an online edit of a wiki page blocks the next publish (the edit guard), and you copy the change into your pages by hand. The optional reverse update does that for you: a second workflow on the `gollum` event (template `copy/workflows/wiki_reverse.yml`) runs the action with `reverse: true`. It clones the wiki, takes the pages the event names (every page on a manual run), turns the badges back into their tokens and writes the pages into the pages folder: a badge becomes `[name]`, alternatives `[a/b]`, a grouped badge `[(a/b){}]`, a page badge `[**name**](name.md)`; `Home.md` goes back to the file it was made from (`Home.md`, `README.md` of the pages folder, or the repository's `README.md`). Lines the edit did not touch keep your wording, and every token comes back as written, since the badges carry it in their `alt` attribute. The pages are committed as `github-actions[bot]` with the action's trailer and pushed; then the wiki gets an empty commit with the trailer, so the next publish passes the edit guard (and republishes the page from the repository, which normally changes nothing). A run right after the action's own publish finds nothing to bring back and ends with `unchanged`. The publish workflow runs on the push of the reverse commit like on any push to the pages folder; both workflows share the concurrency group `wiki`, so they never run at the same time.
+
 ## Badges
 
 Basically text within squared brackets is treated as page (including links). Although the function is generic, it allows some variations as it was written for variable types in mind. Examples:
@@ -102,7 +111,9 @@ Basically text within squared brackets is treated as page (including links). Alt
 | `[str/num]` | Alternatives: one badge each, `altGap` between them |
 | `[(str/tab){}]` | A group: treated as one badge `str/tab{}` colored like its last item (reading "a table whose items are strings or tables") |
 | `` `f(x [num])` `` | Tokens inside code spans become badges too (if `badgesInCodeSpans`) |
-| `[core](core.md)`, `[**core**](core.md)`, `` [`core`](core.md) `` | Everything linking to another wiki page (i.e. another markdown file converted to a wiki page) and the displayed text is equal to the file name is treated as type `file`. (So, [go to the page core](core.md) would not generate a badge). |
+
+Every badge image carries the token as written in its `alt` attribute (`**core**`, `(str/tab){}`), which is what the reverse update reads; it is only shown when an image fails to load.
+| `[core](core.md)`, `[*core*](core.md)`, `[**core**](core.md)`, `[***core***](core.md)`, `` [`core`](core.md) `` | Everything linking to another wiki page (i.e. another markdown file converted to a wiki page) and the displayed text is equal to the file name is treated as type `file`. (So, [go to the page core](core.md) would not generate a badge). The label's emphasis is kept in the badge: italic, bold, bold italic (`_` spellings too), monospace for the code form. |
 
 With `strict_name_check: true` the whole content between the brackets is the name as written: `[str{}]` is a badge only if `str{}` itself is listed. The special meaning of `/` and `( )` are then off.
 
@@ -227,6 +238,7 @@ To try the conversion locally: `python3 badges.py <folder> badges.json` converts
 * The wiki's sidebar and footer are ordinary pages: `_Sidebar.md` and `_Footer.md` in the pages folder.
 * GitHub's wiki table of contents lists every heading of a page; keep the heading count in mind when writing.
 * The edit guard recognises its own commits by a trailer in the commit message, so it also works after the repository was renamed or the workflow moved.
+* The reverse update is best effort for what the rendering cannot tell apart: two tokens standing directly next to each other in a code span come back as one token with alternatives.
 * Publishing into the wiki of *another* repository needs a token with write access there (`token` and `wiki-repository`).
 
 ## License

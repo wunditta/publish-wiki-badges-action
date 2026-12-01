@@ -34,13 +34,17 @@ inputs:
     description: "owner/repo whose wiki receives the pages. Default: the repository the workflow runs in."
     required: false
     default: ${{ github.repository }}
+  reverse:
+    description: "Reverse update: copy pages edited online in the wiki back into the pages folder and commit them in the repository (for a workflow on the gollum event). The other inputs keep their meaning; check-edits and force are not used."
+    required: false
+    default: "false"
 
 outputs:
   published:
     description: "'true' when a new wiki commit was pushed, 'false' when the wiki was already up to date (successful runs only)."
     value: ${{ steps.publish.outputs.published }}
   result:
-    description: "'published', 'unchanged', or - with a failed step - 'conflict' (the wiki was edited online) or 'error'."
+    description: "'published', 'unchanged', or - with a failed step - 'conflict' (the wiki was edited online) or 'error'; with reverse: 'updated', 'unchanged' or 'error'."
     value: ${{ steps.publish.outputs.result }}
 
 runs:
@@ -56,4 +60,10 @@ runs:
         INPUT_BADGES: ${{ inputs.badges }}
         INPUT_COMMIT_MESSAGE: ${{ inputs.commit-message }}
         INPUT_WIKI_REPOSITORY: ${{ inputs.wiki-repository }}
-      run: python3 "${{ github.action_path }}/publish_wiki.py"
+        INPUT_REVERSE: ${{ inputs.reverse }}
+      run: |
+        if [ "${INPUT_REVERSE,,}" = "true" ]; then
+          python3 "${{ github.action_path }}/reverse_wiki.py"
+        else
+          python3 "${{ github.action_path }}/publish_wiki.py"
+        fi

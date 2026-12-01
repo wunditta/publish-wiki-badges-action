@@ -130,8 +130,15 @@ LASTWIDTH = {}        # file name -> width in px (for tableMinWidth)
 
 # ---------------------------------------------------------------- SVG
 
-def text_width(text, fs):
-    return sum(VERDANA.get(ch, CHARWIDTH) for ch in text) * fs * (1 + TEXTMARGIN)
+MONOWIDTH = 0.62      # glyph width of a monospace font (multiple of the font size)
+BOLDWIDTH = 1.10      # bold text is about this much wider
+
+def text_width(text, fs, style=""):
+    """style: "" / "i" / "b" / "bi" / "c" (monospace)"""
+    if "c" in style:
+        return len(text) * MONOWIDTH * fs * (1 + TEXTMARGIN)
+    w = sum(VERDANA.get(ch, CHARWIDTH) for ch in text) * fs * (1 + TEXTMARGIN)
+    return w * BOLDWIDTH if "b" in style else w
 
 def html_escape(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
@@ -163,16 +170,20 @@ def lookup_name(t, text):
     names = re.findall(NAME, text)
     return names[-1] if names else text
 
-def badge_file(t, text, incode):
-    """write (once) the SVG of a badge of type t and return its URL for <img src>"""
+STYLE_ATTR = {"i": ' font-style="italic"', "b": ' font-weight="bold"'}
+MONOFONT = "Consolas, DejaVu Sans Mono, Menlo, monospace"
+
+def badge_file(t, text, incode, style=""):
+    """write (once) the SVG of a badge of type t and return its URL for <img src>. style: "i" italic, "b" bold, "bi" both,
+    "c" monospace - the emphasis of a page link's label"""
     s = CFG.types[t]
     fill = CFG.color_of(t, lookup_name(t, text))
     H = round((CFG.codeheight if incode else CFG.height) * float(s["scale"]), 1)
     S = float(s["codeShift"] if incode else s["shift"])
-    key = (t, text, fill, H, S)
+    key = (t, text, fill, H, S, style)
     if key not in WRITTEN:
         fs = H * CFG.fontsize
-        tw = round(text_width(text, fs), 1)
+        tw = round(text_width(text, fs, style), 1)
         pad = H * CFG.padding
         icon, iw = icon_svg(s["icon"], H * float(s["icon"].get("padding", 0.2)), H, s["textColor"])
         left = (H * float(s["icon"].get("padding", 0.2)) + iw + H * float(s["icon"].get("gap", 0.12))) if icon else pad
@@ -184,21 +195,23 @@ def badge_file(t, text, incode):
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{total}" viewBox="0 0 {w} {total}" role="img" aria-label="{html_escape(text)}">'
                f'<g transform="translate(0,{top})"><rect width="{w}" height="{H}" rx="{r}" fill="{fill}"/>{icon}'
                f'<text x="{left + tw/2:.1f}" y="{H/2 + fs*CFG.baseline:.1f}" text-anchor="middle" '
-               f'font-family="{CFG.font}" font-size="{fs:.1f}" fill="{s["textColor"]}">{html_escape(text)}</text></g></svg>')
+               f'font-family="{MONOFONT if "c" in style else CFG.font}" font-size="{fs:.1f}" fill="{s["textColor"]}"'
+               f'{"".join(STYLE_ATTR[c] for c in style if c in STYLE_ATTR)}>{html_escape(text)}</text></g></svg>')
         slug = re.sub(r"[^A-Za-z0-9]+", "-", text.replace("{}", "-tab")).strip("-") or "badge"
         if re.search(r"[^A-Za-z0-9{}/_.-]", text):
             slug += "-" + hashlib.md5(text.encode("utf-8")).hexdigest()[:4]      # decoration: keep different texts apart
-        name = f"{t}-{slug}-{fill.lstrip('#')}-{H:g}" + (f"-s{S:g}".replace(".", "_") if S else "") + ".svg"
+        name = f"{t}-{slug}-{fill.lstrip('#')}-{H:g}" + (f"-s{S:g}".replace(".", "_") if S else "") + (f"-{style}" if style else "") + ".svg"
         (WIKI / CFG.badgedir).mkdir(parents=True, exist_ok=True)
         (WIKI / CFG.badgedir / name).write_text(svg, encoding="utf-8")
         WRITTEN[key] = name
         LASTWIDTH[name] = w
     return WRITTEN[key], H, S
 
-def img(t, text, incode=False):
-    name, H, S = badge_file(t, text, incode)
+def img(t, text, incode=False, alt=None, style=""):
+    """alt: the token as written in the source (default: the badge text) - what a reverse update restores"""
+    name, H, S = badge_file(t, text, incode, style)
     total = round(H * (1 + abs(S)))
-    return f'<img alt="{html_escape(text)}" src="{CFG.badgedir}/{name}" height="{total}" align="{CFG.align}">'
+    return f'<img alt="{html_escape(alt if alt is not None else text)}" src="{CFG.badgedir}/{name}" height="{total}" align="{CFG.align}">'
 
 # ---------------------------------------------------------------- tokens
 
@@ -206,7 +219,8 @@ NAME = r"[A-Za-z0-9_.-]+"
 TOKEN = re.compile(r"\[([^\[\]\s][^\[\]]*)\](?![(\[])")          # anything in brackets that is not a link or a footnote
 DECOR = re.compile(r"^(%s)" % NAME)
 GROUP = re.compile(r"^\(([^()]+)\)(.*)$")
-FILE_LINK = re.compile(r"\[([*_`]*)([A-Za-z0-9_-]+)\1\]\((?:\./)?([A-Za-z0-9_-]+)(?:\.md)?\)")
+FILE_LINK = re.compile(r"\[(\*{1,3}|_{1,3}|`)?([A-Za-z0-9_-]+)\1\]\((?:\./)?([A-Za-z0-9_-]+)(?:\.md)?\)")
+LINK_STYLE = {"": "", "*": "i", "_": "i", "**": "b", "__": "b", "***": "bi", "___": "bi", "`": "c"}
 
 def name_in(part):
     """lenient mode: (name, text) of one alternative - the name is the first run of name characters, the rest is decoration
@@ -222,7 +236,7 @@ def split_token(inner):
     for the group (coloured like its last name), decoration characters kept in the text."""
     if CFG.strict:
         t = CFG.type_of(inner)
-        return None if t is None else [(t, inner)]
+        return None if t is None else [(t, inner, inner)]
     g = GROUP.match(inner)
     if g:
         names = [name_in(p) for p in g.group(1).split("/")]
@@ -231,7 +245,7 @@ def split_token(inner):
         types = [CFG.type_of(n[0]) for n in names]
         if any(t is None for t in types):
             return None
-        return [(types[-1], g.group(1) + g.group(2))]
+        return [(types[-1], g.group(1) + g.group(2), inner)]           # third item: the token as written (alt)
     out = []
     for part in inner.split("/"):
         n = name_in(part)
@@ -240,17 +254,17 @@ def split_token(inner):
         t = CFG.type_of(n[0])
         if t is None:
             return None
-        out.append((t, part))
+        out.append((t, part, part))
     return out
 
 def token_html(inner, incode):
     parts = split_token(inner)
     if parts is None:
         return None
-    if incode and not all(CFG.types[t]["badgesInCodeSpans"] for t, _ in parts):
+    if incode and not all(CFG.types[t]["badgesInCodeSpans"] for t, _, _ in parts):
         return None
     gap = CFG.altgapcode if incode else CFG.altgap
-    return gap.join(img(t, text, incode) for t, text in parts)
+    return gap.join(img(t, text, incode, alt) for t, text, alt in parts)
 
 def convert_code_span(span):
     inner = span[1:-1]
@@ -277,12 +291,13 @@ def convert_text(text):
     return TOKEN.sub(tok, text)
 
 def convert_file_links(line, pages):
-    """[name](name.md), [**name**](name.md), [`name`](name.md) -> badge linking to the page, when the page exists and the label is
-    the page name; matched on the whole line (the label may hold a code span)"""
+    """[name](name.md), [*name*](name.md), [**name**](name.md), [***name***](name.md) (or with _), [`name`](name.md) -> badge
+    linking to the page (label italic / bold / both / monospace), when the page exists and the label is the page name;
+    matched on the whole line (the label may hold a code span). The token as written goes into alt."""
     def link(m):
-        label, target = m.group(2), m.group(3)
+        deco, label, target = m.group(1) or "", m.group(2), m.group(3)
         if target in pages and label.lower() == target.lower():
-            return f'<a href="./{target}">{img("file", target)}</a>'
+            return f'<a href="./{target}">{img("file", target, alt=deco + label + deco, style=LINK_STYLE[deco])}</a>'
         return m.group(0)
     return FILE_LINK.sub(link, line)
 
