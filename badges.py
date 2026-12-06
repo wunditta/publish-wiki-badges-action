@@ -64,20 +64,19 @@ class Config:
         g = cfg.get("global", {})
         self.badgedir = g.get("dir", "badges")
         self.align = g.get("align", "absmiddle")
-        self.baseline = float(g.get("baseline", 0.37))
         self.height = float(g.get("height", 16))
         self.codeheight = float(g.get("codeHeight", self.height))
-        self.font = g.get("font", "Verdana, DejaVu Sans, sans-serif")
-        self.fontsize = float(g.get("fontSize", 0.8))
-        self.radius = float(g.get("radius", 0.25))
-        self.padding = float(g.get("padding", 0.16))
         self.altgap = g.get("altGap", "&thinsp;")
         # inside code spans a gap that is only white space is dropped (monospace renders a thin space as a full space)
         self.altgapcode = "" if re.fullmatch(r"(\s|&(thinsp|nbsp|ensp|emsp|hairsp|#x?[0-9a-fA-F]+);)*", self.altgap) else self.altgap
         self.strict = bool(g.get("strict_name_check", False))
         self.tablemin = bool(g.get("tableMinWidth", True))
         self.onlynamed = bool(g.get("only_named_badges", True))
+        # font, fontSize, baseline, radius and padding are per badge (defaults, overridable per type); the old place in
+        # "global" is still read
         defaults = merged({"textColor": "#000000", "color": "#888888", "scale": 1, "shift": 0, "badgesInCodeSpans": True,
+                           "font": g.get("font", "Verdana, DejaVu Sans, sans-serif"), "fontSize": g.get("fontSize", 0.8),
+                           "baseline": g.get("baseline", 0.37), "radius": g.get("radius", 0.25), "padding": g.get("padding", 0.16),
                            "icon": {"name": "", "rotate": 0, "height": 0.84, "padding": 0.2, "gap": 0.12, "color": ""}},
                           cfg.get("defaults", {}))
         specs = cfg.get("type_specs", {})
@@ -186,20 +185,20 @@ def badge_file(t, text, incode, style=""):
     S = float(s["codeShift"] if incode else s["shift"])
     key = (t, text, fill, H, S, style)
     if key not in WRITTEN:
-        fs = H * CFG.fontsize
+        fs = H * float(s["fontSize"])
         tw = round(text_width(text, fs, style), 1)
-        pad = H * CFG.padding
+        pad = H * float(s["padding"])
         icon, iw = icon_svg(s["icon"], H * float(s["icon"].get("padding", 0.2)), H, s["textColor"])
         left = (H * float(s["icon"].get("padding", 0.2)) + iw + H * float(s["icon"].get("gap", 0.12))) if icon else pad
         w = round(left + tw + pad, 1)
-        r = round(H * CFG.radius, 1)
+        r = round(H * float(s["radius"]), 1)
         band = round(abs(S) * H, 1)                          # transparent space above (shift<0) or below (shift>0)
         top = band if S < 0 else 0
         total = round(H + band, 1)
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{total}" viewBox="0 0 {w} {total}" role="img" aria-label="{html_escape(text)}">'
                f'<g transform="translate(0,{top})"><rect width="{w}" height="{H}" rx="{r}" fill="{fill}"/>{icon}'
-               f'<text x="{left + tw/2:.1f}" y="{H/2 + fs*CFG.baseline:.1f}" text-anchor="middle" '
-               f'font-family="{MONOFONT if "c" in style else CFG.font}" font-size="{fs:.1f}" fill="{s["textColor"]}"'
+               f'<text x="{left + tw/2:.1f}" y="{H/2 + fs*float(s["baseline"]):.1f}" text-anchor="middle" '
+               f'font-family="{MONOFONT if "c" in style else s["font"]}" font-size="{fs:.1f}" fill="{s["textColor"]}"'
                f'{"".join(STYLE_ATTR[c] for c in style if c in STYLE_ATTR)}>{html_escape(text)}</text></g></svg>')
         slug = re.sub(r"[^A-Za-z0-9]+", "-", text.replace("{}", "-tab")).strip("-") or "badge"
         if re.search(r"[^A-Za-z0-9{}/_.-]", text):

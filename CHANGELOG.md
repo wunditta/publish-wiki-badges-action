@@ -4,8 +4,6 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions: [Semantic Vers
 
 ## [Unreleased]
 
-## [v1.1.3] - 2026-12-06
-
 ### Added
 
 - Input `mode`: `overwrite` (online edits are overwritten), `guard` (default: an online edit blocks the publish), `sync` (publish on a push, reverse update on the `gollum` event - one workflow for both directions)
@@ -18,6 +16,7 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions: [Semantic Vers
 
 ### Changed
 
+- `font`, `fontSize`, `baseline`, `radius` and `padding` belong to `defaults` and can be set per type in `type_specs` (their old place in `global` is still read)
 - The default pages folder is `docs` (was `wiki`)
 - The first publish into a wiki this action never wrote to needs no `force`: the wiki is replaced without a word (an online edit is only one after a publish)
 - `check-edits` is deprecated in favour of `mode` (still read); `reverse` is the manual reverse update (a checkbox of the manual run in the template) for mode `guard`
