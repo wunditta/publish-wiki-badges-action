@@ -120,6 +120,10 @@ class Config:
                 sys.exit("Badges: icon %s needs an <svg> root with a viewBox" % p)
             x, y, w, h = (float(v) for v in vb.group(1).replace(",", " ").split())
             inner = svg[m.end():svg.rfind("</svg>")]
+            # metadata (an editor's content credentials with their own namespace), comments, title and description are no
+            # part of the drawing and would make the badge invalid or verbose once inlined
+            inner = re.sub(r"<(metadata|title|desc)\b.*?</\1\s*>", "", inner, flags=re.S | re.I)
+            inner = re.sub(r"<!--.*?-->", "", inner, flags=re.S)
             self.icons[filename] = (x, y, w, h, inner)
         return self.icons[filename]
 

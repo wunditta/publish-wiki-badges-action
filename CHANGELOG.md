@@ -4,13 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions: [Semantic Vers
 
 ## [Unreleased]
 
-## [v1.1.2] - 2026-12-06
-
 ### Added
 
 - Input `mode`: `overwrite` (online edits are overwritten), `guard` (default: an online edit blocks the publish), `sync` (publish on a push, reverse update on the `gollum` event - one workflow for both directions)
 - Input `first-run`: `reverse` imports a wiki written online into the pages folder on the first run (the folder is created when missing); `publish` (default) replaces the wiki
 - Template `copy/workflows/wiki.yml` for all three modes (the `mode` line decides); its `paths` filter runs on any Markdown file, and it runs on the `gollum` event, so an online edit is overwritten, reported or brought back at once
+
+### Fixed
+
+- Badges with an icon were invalid SVG when the icon file carried `<metadata>` (an editor's content credentials) and showed as their alt text; metadata, comments, title and description of an icon are dropped when it is inlined
 
 ### Changed
 
