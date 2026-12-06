@@ -1,79 +1,105 @@
 # Publish Wiki with Badges
 
-A GitHub Action that publishes a folder of Markdown files from your repository to the repository's wiki. It keeps the pages under version control next to your code, refuses to overwrite a page somebody edited online, and can turn short documentation tokens like `[str]` or `[**core**](core.md)` into small inline badges.
+A GitHub Action that publishes a folder with Markdown files from your repository to the repository's wiki. It has three modes, either publish to wiki and ignore edits there, or publish refuses to overwrite an edited wiki page, or even reverse the process, i.e. convert the changed wiki pages back to the corresponding markdown files. As an optional feature it can also convert certain text tokens like `[str]` or `[**core**](core.md)` into small graphical inline badges.
 
 No dependencies: it runs Python 3 and git, both present on every GitHub runner.
 
-Repository: https://github.com/wunditta/publish-wiki-badges-action
-
 ## What it does
 
-1. Clones the wiki repository (`<owner>/<repo>.wiki.git`).
-2. Checks that the wiki's last commit was made by this action. If someone edited a page online since the last publish, the run fails and tells you who and when, so the edit can be copied into your pages first (`check-edits`, `force`), by hand or by the reverse update (`reverse`).
-3. Replaces the wiki content with the files of your pages folder (`path`), subfolders included. The start page `Home.md` is the first of: a `home.md` in the pages folder (any letter case); a `readme.md` there (any letter case); the first page of the folder; with no page at all the repository's root `readme.md` (its links into the pages folder rewritten to wiki links, and links from the pages to `../README.md` rewritten to `Home`); otherwise a generated "Welcome to the wiki!" page. The chosen file is renamed to `Home.md` and the links to it inside the pages are rewritten; every other file is published as it is.
-4. Optionally converts the badge tokens of the pages (`badges`: the folder with `badges.json` and the icons), writing the badge images as SVG files into a folder of the wiki.
-5. Commits and pushes. Nothing is pushed when the wiki is already up to date.
+You store the markdown files, which should be converted to the wiki into one folder of your choice (default is `docs/`). Whenever a document in that folder change, or a wiki page is edited, the workflow triggers.
 
-## Setting up a workflow, step by step
+1. Depending on the set `mode` the following happens:
+    * **Overwrite**: Regardless which side changed, the markdown files in the repo are converted and overwrite the wiki pages, i.e. a change on a wiki page is reversed within a minute.
+    * **Guard** (safest): Checks if the wiki's last commit was made by this action.
+      * If yes (i.e. wiki was not changed), the markdown files in the folder are converted to the wiki pages.
+      * If not (i.e. someone edited the wiki in the meantime), the action fails (with naming who and when did it). You can then decide how to proceed. See [**Resolving Conflicts**](#resolving-conflicts).
+    * **Sync**: Does the same check as above and
+      * if wiki was not edited, the markdown files overwrite the wiki pages (as above),
+      * otherwise the wiki pages are converted back and stored as markdown files in the folder.
+    * All files/pages replace all pages/files always (so there is never a mix from different sources).
+    * The wiki landing page on GitHub has to be "Home" (case sensitive). This page will be created from markdown files in the following order:<br>`Home.md` (any case) **>>** `Readme.md` (any case) **>>** First file in folder **>>** `Readme.md` in the repo root (any case) **>>** A dummy welcome page.
+    * For all other files, their filenames become the page name.
+    * All links are automatically converted to work on Github as intended (e.g. a link to a heading in another document in the same folder is normally written as `[text](file2.md#heading)`, which GitHub confusingly expects as `[text](../file2#heading)`)
+2. If configured it also converts certain "text tokens" (e.g. a variable type written as '[string]') into graphical badges (SVG), which replace the text tokens.
 
-1. **Enable the wiki** of your repository: Settings › General › Features › Wikis. Create any first page on GitHub (the wiki repository does not exist until a page was created once).
-2. **Decide who may edit online.** Under the same setting, "Restrict editing to collaborators only" keeps strangers out; the action's edit guard still protects your own quick online fixes from being overwritten.
-3. **Create the pages folder** in your repository, by default `wiki/`. The page names are the file names (`Home.md` is the start page — without one a `README.md` is published under that name, so the folder reads well on GitHub too, else the first page; with no page at all the repository's own `README.md` is used; `Getting-Started.md` becomes "Getting Started"). Any subfolder is published too, for images for example.
-4. **Add the workflow** file `.github/workflows/wiki_badges.yml` (a copy is in this repository under `copy/workflows/`):
+## Setup
 
-   ```yaml
-   name: Publish wiki
+### Step by Step
 
-   on:
-     push:
-       branches: [main]
-       paths:                        # run only when something relevant changed
-         - "wiki/**"
-         - ".github/wiki_badges/**"             # badges.json and the icon files
-         - ".github/workflows/wiki_badges.yml"
-     workflow_dispatch:              # manual start from the Actions tab ("Run workflow")
-       inputs:
-         force:
-           description: "Overwrite the wiki even if it was edited online (needed for the very first publish)"
-           type: boolean
-           default: false
+1. Do you already have pages in the wiki?
+    * **No**: Enable the wiki of your repository:
+      1. **Settings › General › Features › Wikis**: Create any first page on GitHub (this is mandatory as the wiki repository does not exist and cannot be written to until a page was created once).
+      2. **Decide who may edit online**: Under the same setting, "Restrict editing to collaborators only" keeps strangers out.
+    * **Yes**: If those pages should
+      * **be kept** then you can initially convert the current wiki pages to markdown files in your repo, which you can sync and edit on your computer in the usual way. To do this remove the comment mark `#` for the line `# first-run:reverse` in the workflow and skip step 2.
+      * **not be kept** then nothing to do now as by default the wiki is completely replaced with the first run.
+2. **Put markdown files to GitHub**: Put all files in your repository on GitHub in one folder (can have subfolders). By default the workflow expects the folder `docs/`.
+3. **Add the Workflow**: Copy the template `copy/workflows/wiki.yml` of this repository into your repository into folder `.github/workflows/`.
+4. **Set Parameters**: Check and set at least these parameters (see details in [**Workflow Parameters](#workflow-parameters)):
+    * **`path`**: Set the path to the subfolder in your repo where the markdown files are
+    * **`mode`**: Again a short overview:
 
-   permissions:
-     contents: write                 # the default token may push to the wiki with this
+    | Mode | Trigger | Wiki Unchanged | Wiki Changed
+    |---|---|---|---|
+    | `overwrite` | Repo or Wiki changed | Repo => Wiki | Repo => Wiki
+    | `guard` (default) | Repo or Wiki changed | Repo => Wiki | Stop
+    | `sync` | Repo or Wiki changed | Repo => Wiki | Wiki => Repo
+    
+    The template:
 
-   concurrency:                      # never two publishes at the same time
-     group: wiki
-     cancel-in-progress: false
+    ```yaml
+    name: Publish wiki
+    
+    on:
+      push:
+        branches: [main]
+        paths:                            # run only when something relevant changed
+          - "**/*.md"                     # any Markdown file in any folder
+          - ".github/wiki_badges/**"      # badges.json and the icon files
+          - ".github/workflows/*.yml"
+      gollum:                             # a wiki page was created or edited online
+      workflow_dispatch:                  # manual start from the Actions tab ("Run workflow")
+        inputs:
+          force:
+            description: "Overwrite the wiki even if it was edited online (mode guard and sync)"
+            type: boolean
+            default: false
+    
+    permissions:
+      contents: write                     # the default token may push to the wiki
+    
+    concurrency:                          # never two runs at the same time
+      group: wiki
+      cancel-in-progress: false
+    
+    jobs:
+      wiki:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v5
+    
+          - uses: wunditta/publish-wiki-badges-action@v1
+            with:
+              mode: guard                              # overwrite / guard / sync
+              path: docs                               # folder with the pages (default)
+              force: ${{ inputs.force || false }}      # from the manual trigger; false on a push
+              # first-run: reverse                     # take over a wiki written online: its pages are imported into the folder once
+              # badges: .github/wiki_badges              # folder with badges.json and the icons; remove this line to publish without badges
+    ```
 
-   jobs:
-     publish:
-       runs-on: ubuntu-latest
-       steps:
-         - uses: actions/checkout@v5
+5. **Badges (optional):** See [**Badges**](#badges). If you want this feature remove comment mark `#` for line `badges: ...`.
+6. **First run:** You can either commit the markdown files to start the workflow or do it manually from the Actions tab ("Run workflow"). Note: As noted before uncomment `first-run: reverse` if you want your current wiki to be the base, i.e. it is converted to markdown files in the specified folder. Otherwise the **first run only** will always overwrite the wiki, regardless of the mode.
 
-         - uses: wunditta/publish-wiki-badges-action@v1
-           with:
-             path: wiki                               # folder with the pages (default)
-             badges: .github/wiki_badges              # folder with all files for this function, remove this line to disable badges
-             force: ${{ inputs.force || false }}      # from the manual trigger; false on a push
-   ```
-
-5. **Badges (optional):** See below. Leave the `badges` line out of the workflow if you do not want them.
-6. **First publish:** the wiki still holds the page you created on GitHub, which the edit guard treats as an online edit. Open the Actions tab, choose "Publish wiki", click "Run workflow" and tick *force*. From then on every push that touches the pages folder publishes on its own.
-7. **When a run fails with "the wiki was changed online"**: look at the wiki's history, copy the change into your pages folder, commit and push. Only if the online change should really be dropped, run the workflow manually with *force*.
-
-## Inputs
+### Workflow Parameters
 
 | Input | Default | Description |
 |---|---|---|
-| `path` | `wiki` | Folder in the repository that holds the pages. |
-| `token` | `${{ github.token }}` | Token that may push to the wiki. The default works when the job has `permissions: contents: write`. A personal access token is needed only to publish into another repository's wiki (`wiki-repository`). |
-| `check-edits` | `true` | Fail when the wiki's last commit was not made by this action. |
-| `force` | `false` | Publish anyway; online edits are overwritten. |
-| `badges` | *(empty)* | Folder holding `badges.json` and the icon files, e.g. `.github/wiki_badges`. Empty: no conversion, the pages are published as they are. |
-| `commit-message` | `Publish wiki from <sha>` | Commit message in the wiki repository. |
-| `wiki-repository` | the current repository | `owner/repo` whose wiki receives the pages. |
-| `reverse` | `false` | Reverse update instead of a publish: pages edited online go back into the pages folder, see *Online edits back into the repository*. |
+| `path` | `docs` | Folder in the repository that holds the pages. |
+| `mode` | `guard` | `overwrite`: online edits are overwritten. `guard`: fail when the wiki's last commit was not made by this action. `sync`: like `guard` on a push; on the `gollum` event the reverse update instead (see *Three modes*). All three templates run on `gollum` too, so an online edit is handled at once. |
+| `first-run` | `publish` | What the first run does with a wiki this action never wrote to: `publish` replaces its content by the pages folder, `reverse` imports its pages into the pages folder and commits them. Ignored afterwards. |
+| `badges` | disabled | Folder holding `badges.json` and the icon files, e.g. `.github/wiki_badges`. Empty: no conversion, the pages are published as they are. |
+| `wiki-repository` | the current repository | `owner/repo` whose wiki receives the pages. See [**Publish to Other Repo**](#publish-to-other-repo). |
+| `token` | `${{ github.token }}` | Token to publish in into another repository's wiki. See [**Publish to Other Repo**](#publish-to-other-repo). |
 
 ## Outputs and failures
 
@@ -82,7 +108,7 @@ Repository: https://github.com/wunditta/publish-wiki-badges-action
 | `published` | `true` when a commit was pushed, `false` when the wiki was already up to date. Set on successful runs only. |
 | `result` | `published`, `unchanged`, or — when the step failed — `conflict` (the wiki was edited online, see step 7) or `error` (anything else, the log says what). |
 
-With `reverse: true`: `result` is `updated` (pages were committed into the repository), `unchanged` or `error`; `published` is not set.
+For a reverse update (mode `sync` on the `gollum` event): `result` is `updated` (pages were committed into the repository), `unchanged` or `error`; `published` is not set.
 
 A failed step fails the job, and GitHub mails the person who triggered the run (profile Settings › Notifications › Actions). To react in the workflow itself, give the step an `id` and test the result in a later step:
 
@@ -93,14 +119,21 @@ A failed step fails the job, and GitHub mails the person who triggered the run (
           badges: .github/wiki_badges
 
       - if: failure() && steps.wiki.outputs.result == 'conflict'
-        run: echo "::warning::The wiki was edited online - copy the change into wiki/ and push again."
+        run: echo "::warning::The wiki was edited online - copy the change into docs/ and push again."
 ```
 
-## Online edits back into the repository
+## Three modes
 
-Without further ado an online edit of a wiki page blocks the next publish (the edit guard), and you copy the change into your pages by hand. The optional reverse update does that for you: a second workflow on the `gollum` event (template `copy/workflows/wiki_reverse.yml`) runs the action with `reverse: true`. It clones the wiki, takes the pages the event names (every page on a manual run), turns the badges back into their tokens and writes the pages into the pages folder: a badge becomes `[name]`, alternatives `[a/b]`, a grouped badge `[(a/b){}]`, a page badge `[**name**](name.md)`; `Home.md` goes back to the file it was made from (`Home.md`, `README.md` of the pages folder, or the repository's `README.md`). Lines the edit did not touch keep your wording, and every token comes back as written, since the badges carry it in their `alt` attribute. The pages are committed as `github-actions[bot]` with the action's trailer and pushed; then the wiki gets an empty commit with the trailer, so the next publish passes the edit guard (and republishes the page from the repository, which normally changes nothing). A run right after the action's own publish finds nothing to bring back and ends with `unchanged`. The publish workflow runs on the push of the reverse commit like on any push to the pages folder; both workflows share the concurrency group `wiki`, so they never run at the same time.
+* **overwrite** - the wiki is a copy of your pages folder, nothing else. An edit made online is overwritten by the next publish without a word. For wikis nobody edits online.
+* **guard** (default) - the same, but an online edit blocks the next publish (the run fails and names the editor and the date) until you copy the change into your pages folder by hand. `force` publishes anyway. A wiki without any commit of this action is treated as never published: the first run replaces it without asking.
+* **sync** - both directions in one workflow: a push publishes; a page edited online (`gollum` event) is copied back into the pages folder and committed. The action clones the wiki, takes the pages the event names (every page on a manual run), turns the badges back into their tokens and writes the pages into the pages folder: a badge becomes `[name]`, alternatives `[a/b]`, a grouped badge `[(a/b){}]`, a page badge `[**name**](name.md)`; `Home.md` goes back to the file it was made from (`Home.md`, `README.md` of the pages folder, or the repository's `README.md`). Lines the edit did not touch keep your wording, and every token comes back as written, since the badges carry it in their `alt` attribute. The pages are committed as `github-actions[bot]` with the action's trailer and pushed; then the wiki gets an empty commit with the trailer, so the next publish passes the edit guard (and republishes the page from the repository, which normally changes nothing). A `gollum` run right after the action's own publish finds nothing to bring back and ends with `unchanged`. The reverse commit is pushed with the workflow's own token, and GitHub starts no workflow for such a push, so it does not trigger a publish - none is needed, wiki and repository already agree. The concurrency group `wiki` keeps a publish and a reverse update from running at the same time. What the rendering cannot tell apart comes back best effort: two tokens standing directly next to each other in a code span become one token with alternatives.
 
-## Badges
+## Resolving Conflicts
+
+7. **When a run fails with "the wiki was changed online"** (mode `guard`): look at the wiki's history, copy the change into your pages folder, commit and push. Only if the online change should really be dropped, run the workflow manually with *force*.
+
+
+# Badges
 
 Basically text within squared brackets is treated as page (including links). Although the function is generic, it allows some variations as it was written for variable types in mind. Examples:
 
@@ -111,23 +144,23 @@ Basically text within squared brackets is treated as page (including links). Alt
 | `[str/num]` | Alternatives: one badge each, `altGap` between them |
 | `[(str/tab){}]` | A group: treated as one badge `str/tab{}` colored like its last item (reading "a table whose items are strings or tables") |
 | `` `f(x [num])` `` | Tokens inside code spans become badges too (if `badgesInCodeSpans`) |
+| `[core](core.md)`, `[*core*](core.md)`, `[**core**](core.md)`, `[***core***](core.md)`, `` [`core`](core.md) `` | Everything linking to another wiki page (i.e. another markdown file converted to a wiki page) and the displayed text is equal to the file name is treated as type `file`. (So, [go to the page core](core.md) would not generate a badge). The label's emphasis is kept in the badge: italic, bold, bold italic (`_` spellings too), monospace for the code form. |
 
 Every badge image carries the token as written in its `alt` attribute (`**core**`, `(str/tab){}`), which is what the reverse update reads; it is only shown when an image fails to load.
-| `[core](core.md)`, `[*core*](core.md)`, `[**core**](core.md)`, `[***core***](core.md)`, `` [`core`](core.md) `` | Everything linking to another wiki page (i.e. another markdown file converted to a wiki page) and the displayed text is equal to the file name is treated as type `file`. (So, [go to the page core](core.md) would not generate a badge). The label's emphasis is kept in the badge: italic, bold, bold italic (`_` spellings too), monospace for the code form. |
 
 With `strict_name_check: true` the whole content between the brackets is the name as written: `[str{}]` is a badge only if `str{}` itself is listed. The special meaning of `/` and `( )` are then off.
 
 A table column whose cells hold nothing but badges gets its header widened invisibly, so the column cannot squeeze the badges (`tableMinWidth`). The badge images are written to `<wiki>/badges/` (`dir`) and referenced relatively, so they work on the wiki without any external service. Badge text is measured with Verdana's metrics; the font list in `font` should therefore start with Verdana.
 
-### Installation
+## Installation
 
 1. Create a folder, recommended is `.github/wiki_badges/`
 2. Copy the template below into it as `badges.json`. See below for how to configure.
-3. If you want to use icons copy them as SVG files into the same folder (an example `module-icon.svg` shaped as a puzzle tileis provided).
+3. If you want to use icons copy them as SVG files into the same folder (an example `module-icon.svg` shaped as a puzzle tile is provided).
 
-### Badges.json
+## Badges.json
 
-#### How badges.json is organised
+### How badges.json is organised
 
 * **`global`** — what acts on the page or between badges: the SVG folder, alignment, the two heights in pixels (an `<img>` in the wiki can only be sized in pixels; GitHub's body text is 16 px and code 85 % of it, hence `codeHeight`), font, corner radius, padding, the gap between alternatives (`altGap`; inside code spans a gap that is only white space is dropped, because monospace would show it as a full space — `&vert;` or `/` are visible alternatives), the table guard, `only_named_badges` and `strict_name_check`.
 * **`defaults`** — what every badge inherits: text color, fallback background color, `scale`, the vertical fine positioning `shift`/`codeShift`, whether tokens in code spans are converted, and the icon.
@@ -136,14 +169,14 @@ A table column whose cells hold nothing but badges gets its header widened invis
 
 Keys starting with `//` are comments; trailing commas are tolerated.
 
-#### Custom Icons
+### Custom Icons
 
-* An icon is an SVG file next to `badges.json`, refrenced there as `icon.name` within `defaults` or for a specific type.
+* An icon is an SVG file next to `badges.json`, referenced there as `icon.name` within `defaults` or for a specific type.
 * Shapes with `fill="currentColor"` (or `stroke="currentColor"`) take whatever is defined `icon.color`, falling back to the badge's `textColor`. Shapes with any other colors keep them. The simplest way to make an icon: draw it in any vector editor, export as SVG, open the file in a text editor, replace the `fill="#…"` of the shapes by `fill="currentColor"`. `module-icon.svg` in this repository is such a file.
 * The space left of the icon is `icon.padding`, between icon and text `icon.gap`, both as multiples of the badge height.
 * Width and height attributes are ignored, the icon is scaled to `icon.height` × badge height. It keeps its aspect ratio and is rotated by `icon.rotate` degrees around its centre.
 
-#### Template
+### Template
 
 Copy this to `.github/wiki_badges/badges.json` and adjust names and colors (the folder holds everything the badges need: the json and the icon files). The folder `copy/wiki_badges/` in this repository holds this file and the icon it names (`module-icon.svg`) ready to be copied into your `.github/`.
 
@@ -233,14 +266,14 @@ Copy this to `.github/wiki_badges/badges.json` and adjust names and colors (the 
 
 To try the conversion locally: `python3 badges.py <folder> badges.json` converts the pages of `<folder>` in place (work on a copy).
 
-## Good to know
+# Good to know
 
 * The wiki's sidebar and footer are ordinary pages: `_Sidebar.md` and `_Footer.md` in the pages folder.
 * GitHub's wiki table of contents lists every heading of a page; keep the heading count in mind when writing.
-* The edit guard recognises its own commits by a trailer in the commit message, so it also works after the repository was renamed or the workflow moved.
-* The reverse update is best effort for what the rendering cannot tell apart: two tokens standing directly next to each other in a code span come back as one token with alternatives.
 * Publishing into the wiki of *another* repository needs a token with write access there (`token` and `wiki-repository`).
 
-## License
+# License
 
 GPL-3.0-or-later. Copyright wunditta.
+
+Repository: https://github.com/wunditta/publish-wiki-badges-action

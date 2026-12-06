@@ -4,10 +4,12 @@
 Steps: clone the wiki repository, refuse if it was edited online since the last publish (unless forced),
 replace its content with the pages of the source folder, optionally expand the badge shorthands (badges.py),
 commit and push. Driven by environment variables (set by action.yml):
-  INPUT_PATH            folder with the pages (default "wiki")
+  INPUT_PATH            folder with the pages (default "docs")
   INPUT_TOKEN           token that may push to the wiki repository
   INPUT_CHECK_EDITS     "true": fail if the wiki's last commit was not made by this action
   INPUT_FORCE           "true": publish even then (the online edits are overwritten)
+  INPUT_FIRST_RUN       "reverse": a wiki without any commit of this action is imported into the pages folder instead
+                        (reverse_wiki.py); "publish" (default): it is replaced
   INPUT_BADGES          folder holding badges.json and the icon files; empty = no badge conversion
   INPUT_COMMIT_MESSAGE  commit message in the wiki repository
   INPUT_WIKI_REPOSITORY "owner/repo" whose wiki receives the pages (default: GITHUB_REPOSITORY)
@@ -74,9 +76,7 @@ def home_source(src, workspace):
 
 
 def main():
-    src = pathlib.Path(env("INPUT_PATH", "wiki"))
-    if not src.is_dir():
-        fail("The pages folder \"%s\" does not exist" % src)
+    src = pathlib.Path(env("INPUT_PATH", "docs"))
     token = env("INPUT_TOKEN")
     if not token:
         fail("No token: pass \"token: ${{ github.token }}\" (and give the job \"permissions: contents: write\")")
@@ -94,15 +94,28 @@ def main():
         out = r.stdout.replace(token, "***")
         fail("Could not clone the wiki of %s.\nThe wiki must exist: enable it under Settings > Features and create any first page on GitHub once.\n%s" % (repo, out))
 
-    # the edit guard: the last wiki commit must be one of ours
+    # the edit guard: the last wiki commit must be one of ours - unless none of the wiki's commits is (the first publish:
+    # the wiki holds only the page created on GitHub to bring it into being, and is replaced without a word)
     last = git(["log", "-1", "--format=%an <%ae>%n%ad%n%B"], clone, capture=True)
     author, date = last.split("\n")[0], last.split("\n")[1]
     ours = MARKER in last
     if not ours:
-        if check and not force:
-            fail("The wiki was changed online since the last publish (last commit by %s on %s), or it is the first time published.\n"
-                 "Either copy the online changes into your markdown files in \"%s\" and push again, or run the workflow manually from here and tick 'Overwrite the wiki even...' checkbox." % (author, date, src), "conflict")
-        print("Note: the last wiki commit by %s on %s is not from this action - overwriting (%s)" % (author, date, "force" if force else "check-edits off"))
+        ever = bool(git(["log", "--fixed-strings", "--grep=" + MARKER, "-1", "--format=%H"], clone, capture=True).strip())
+        if not ever and env("INPUT_FIRST_RUN").strip().lower() == "reverse":
+            print("First run: the wiki has no commit of this action yet - its pages are imported into \"%s\" (first-run: reverse)" % src)
+            import reverse_wiki
+            return reverse_wiki.main()
+        if not ever:
+            print("First publish: the wiki has no commit of this action yet - its content (last commit by %s on %s) is replaced" % (author, date))
+        elif check and not force:
+            fail("The wiki was changed online since the last publish (last commit by %s on %s).\n"
+                 "Run the workflow by hand and tick 'Take the online edits into the pages folder' to bring them into \"%s\" (then push), "
+                 "or tick 'Overwrite the wiki...' to drop them." % (author, date, src), "conflict")
+        else:
+            print("Note: the last wiki commit by %s on %s is not from this action - overwriting (%s)" % (author, date, "force" if force else "mode overwrite"))
+
+    if not src.is_dir():
+        fail("The pages folder \"%s\" does not exist" % src)
 
     # replace the content
     for item in clone.iterdir():

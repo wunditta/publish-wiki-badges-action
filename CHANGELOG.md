@@ -4,6 +4,22 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions: [Semantic Vers
 
 ## [Unreleased]
 
+### Added
+
+- Input `mode`: `overwrite` (online edits are overwritten), `guard` (default: an online edit blocks the publish), `sync` (publish on a push, reverse update on the `gollum` event - one workflow for both directions)
+- Input `first-run`: `reverse` imports a wiki written online into the pages folder on the first run (the folder is created when missing); `publish` (default) replaces the wiki
+- Template `copy/workflows/wiki.yml` for all three modes (the `mode` line decides); its `paths` filter runs on any Markdown file, and it runs on the `gollum` event, so an online edit is overwritten, reported or brought back at once
+
+### Changed
+
+- The default pages folder is `docs` (was `wiki`)
+- The first publish into a wiki this action never wrote to needs no `force`: the wiki is replaced without a word (an online edit is only one after a publish)
+- `check-edits` is deprecated in favour of `mode` (still read); `reverse` is the manual reverse update (a checkbox of the manual run in the template) for mode `guard`
+
+### Removed
+
+- Templates `copy/workflows/wiki_badges.yml` and `wiki_reverse.yml` (`wiki.yml` with its `mode` line replaces them)
+
 ## [v1.1.1] - 2026-12-01
 
 ### Changed

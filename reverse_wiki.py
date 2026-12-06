@@ -155,9 +155,8 @@ def home_target(src, workspace):
 
 def main():
     workspace = pathlib.Path(env("GITHUB_WORKSPACE") or ".").resolve()
-    src = workspace / env("INPUT_PATH", "wiki")
-    if not src.is_dir():
-        fail("The pages folder \"%s\" does not exist" % src)
+    src = workspace / env("INPUT_PATH", "docs")
+    src.mkdir(parents=True, exist_ok=True)                 # a first-run import may create the pages folder
     token = env("INPUT_TOKEN")
     repo = env("INPUT_WIKI_REPOSITORY") or env("GITHUB_REPOSITORY")
     message = env("INPUT_COMMIT_MESSAGE") or "Update wiki pages from online edits"

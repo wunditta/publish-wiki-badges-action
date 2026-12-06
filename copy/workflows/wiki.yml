@@ -1,0 +1,49 @@
+# .github/workflows/wiki.yml
+
+# Publishes the Markdown files of the folder to the wiki. What happens when the wiki was edited online is set by "mode":
+#   overwrite - the online edit is overwritten
+#   guard     - the run stops and names who edited what (force overrides)
+#   sync      - the online edit is copied back into the folder (and a push publishes, as always)
+
+name: Publish wiki
+
+on:
+  push:
+    branches: [main]
+    paths:                            # run only when something relevant changed
+      - "**/*.md"                     # any Markdown file in any folder
+      - ".github/wiki_badges/**"      # badges.json and the icon files
+      - ".github/workflows/*.yml"
+  gollum:                             # a wiki page was created or edited online
+  workflow_dispatch:                  # manual start from the Actions tab ("Run workflow")
+    inputs:
+      force:
+        description: "Overwrite the wiki (even if it was edited online)"
+        type: boolean
+        default: false
+      reverse:
+        description: "Revers wiki to markdown files into the pages folder"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write                     # the default token may push to the wiki
+
+concurrency:                          # never two runs at the same time
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: wunditta/publish-wiki-badges-action@v1
+        with:
+          mode: guard                              # overwrite / guard / sync, see the top of this file
+          path: docs                               # folder with the pages (default)
+          force: ${{ inputs.force || false }}      # from the manual trigger; false on a push
+          reverse: ${{ inputs.reverse || false }}  # from the manual trigger; false on a push
+          # first-run: reverse                     # take over a wiki written online: its pages are imported into the folder once
+          # badges: .github/wiki_badges            # folder with badges.json and the icons
