@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com), versions: [Semantic Vers
 
 ## [Unreleased]
 
+## [v1.1.3] - 2026-12-06
+
 ### Added
 
 - Input `mode`: `overwrite` (online edits are overwritten), `guard` (default: an online edit blocks the publish), `sync` (publish on a push, reverse update on the `gollum` event - one workflow for both directions)
