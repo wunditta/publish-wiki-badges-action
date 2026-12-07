@@ -1,5 +1,5 @@
 name: "Publish Wiki with Badges"
-description: "Publishes a folder of Markdown pages to the repository wiki, with optional type and module badges and a guard against overwriting pages edited online."
+description: "Publishes Markdown pages to the repo wiki (with guard against overwriting); with optional graphical badges from [tokens]."
 author: "wunditta"
 branding:
   icon: "book-open"
